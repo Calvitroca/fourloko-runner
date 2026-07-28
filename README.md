@@ -16,6 +16,8 @@ cualquier hosting. Son tres archivos:
 |---|---|
 | `M` | silenciar |
 | `P` | pausa |
+| `T` | tabla de TOP LOKOS |
+| `C` | cambiar tu nombre |
 | `V` | alternar versión de música |
 
 ## Cómo jugarlo
@@ -46,6 +48,38 @@ ciclo. También hay powerups flotantes en la pista (círculo con rayo) que se ac
 | IMÁN LOKO | 9 s | Atrae las latas de todos los carriles |
 | ESCUDO REY | 12 s | Absorbe un golpe |
 | DOBLE PTS | 11 s | x2 en todos los puntos |
+
+## Perfil y TOP LOKOS
+
+Al entrar por primera vez el juego pide un nombre y con eso guarda tus intentos. Al
+terminar una partida ves tu posición, y desde el menú (botón **TOP LOKOS** o tecla `T`)
+se abre la tabla con los 10 mejores. Se guarda puntaje, latas, distancia, etapa alcanzada,
+si completaste el juego (sale una coronita) y el **BPM máximo** que alcanzaste.
+
+La tabla muestra **el mejor intento de cada jugador**, no todos los intentos, y resalta el
+tuyo. Tu nombre se cambia con la tecla `C` o el botón del menú.
+
+### Ahora mismo es local
+
+Los registros viven en el `localStorage` del navegador: **cada dispositivo tiene su propia
+tabla**. Sirve para jugar tú, para un stand o un evento en una sola máquina, pero todavía
+no es un ranking compartido entre gente.
+
+El código ya está listo para eso. Todo el acceso a datos pasa por un adaptador:
+
+```js
+const BACKEND_LOCAL = {
+  name: 'local',
+  async top(n)      { /* … */ },
+  async add(entry)  { /* … */ }
+};
+let BACKEND = BACKEND_LOCAL;
+```
+
+Los métodos ya son asíncronos y el resto del juego sólo habla con `BOARD.submit()` y
+`BOARD.refresh()`. Para volverlo global se escribe otro objeto con esos mismos dos métodos
+(Firebase, Supabase, lo que sea) y se cambia esa última línea — sin tocar pantallas ni
+lógica de juego.
 
 ## Música adaptativa
 

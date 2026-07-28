@@ -12,10 +12,40 @@
     touch-action:none;overscroll-behavior:none}
   #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
   canvas{display:block;box-shadow:0 0 60px rgba(0,0,0,.7);border-radius:6px}
+
+  /* — captura de nombre — */
+  #login{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+    background:rgba(8,4,12,.82);backdrop-filter:blur(3px);z-index:10;padding:24px}
+  #login.on{display:flex}
+  #login .card{width:min(400px,92vw);background:#150C22;border:3px solid #FFD84E;
+    border-radius:22px;padding:28px 24px;text-align:center;
+    box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  #login h1{font-size:23px;color:#FFD84E;margin-bottom:6px;letter-spacing:.5px}
+  #login .sub{font-size:13px;color:#bdb4cc;margin-bottom:18px;line-height:1.45;
+    font-family:system-ui,sans-serif;font-weight:600}
+  #nick{width:100%;padding:14px 16px;font-size:20px;font-family:"Arial Black",sans-serif;
+    text-align:center;text-transform:uppercase;border:2px solid #7B4BE0;border-radius:12px;
+    background:#0C0716;color:#fff;outline:none}
+  #nick:focus{border-color:#00E0C7}
+  #login button{width:100%;margin-top:14px;padding:14px;font-size:19px;
+    font-family:"Arial Black",sans-serif;color:#111;background:#FFD84E;border:none;
+    border-radius:12px;cursor:pointer}
+  #login button:active{transform:translateY(1px)}
+  #login .note{margin-top:14px;font-size:11px;color:#8d84a0;
+    font-family:system-ui,sans-serif;font-weight:600}
 </style>
 </head>
 <body>
 <div id="wrap"><canvas id="c"></canvas></div>
+
+<div id="login"><div class="card">
+  <h1>¿CÓMO TE LLAMAS, REY?</h1>
+  <div class="sub">Con tu nombre guardamos tu registro<br>y entras a la tabla de TOP LOKOS.</div>
+  <input id="nick" maxlength="12" placeholder="TU NOMBRE" autocomplete="off"
+         autocapitalize="characters" spellcheck="false">
+  <button id="go">ENTRAR</button>
+  <div class="note">Por ahora tu registro se guarda en este dispositivo.</div>
+</div></div>
 
 <!-- ══ MÚSICA ══════════════════════════════════════════════════════
      La banda sonora vive en su propio archivo, aparte del juego:
@@ -100,6 +130,89 @@ const SFX={
 };
 
 
+/* ═══════════════════════════════════════════════════════════════
+   PERFIL Y TABLA DE TOP LOKOS
+   El backend está detrás de un adaptador (BACKEND) con métodos
+   asíncronos, así que cambiarlo por uno en línea (Firebase, etc.)
+   es sustituir este objeto — no tocar el resto del juego.
+   ═══════════════════════════════════════════════════════════════ */
+const LS={
+  get(k,d){ try{ const v=localStorage.getItem(k); return v?JSON.parse(v):d; }catch(e){ return d; } },
+  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+};
+
+/* adaptador local: todo vive en este dispositivo */
+const BACKEND_LOCAL={
+  name:'local',
+  async top(n){
+    const all=LS.get('fl_scores',[]);
+    const best={};                                  // el mejor intento por jugador
+    for(const r of all) if(!best[r.name]||r.score>best[r.name].score) best[r.name]=r;
+    return Object.values(best).sort((a,b)=>b.score-a.score).slice(0,n||20);
+  },
+  async add(entry){
+    const all=LS.get('fl_scores',[]);
+    all.push(entry);
+    all.sort((a,b)=>b.score-a.score);
+    LS.set('fl_scores',all.slice(0,300));
+    return true;
+  }
+};
+let BACKEND=BACKEND_LOCAL;
+
+const BOARD={
+  rows:[], loading:false, error:null,
+  async refresh(){
+    this.loading=true; this.error=null;
+    try{ this.rows=await BACKEND.top(20); }
+    catch(e){ this.error='No se pudo cargar la tabla'; this.rows=[]; }
+    this.loading=false;
+  },
+  async submit(e){
+    try{ await BACKEND.add(e); }catch(err){ this.error='No se pudo guardar'; }
+    await this.refresh();
+  },
+  /* en qué lugar de la tabla está ese jugador (por su mejor intento).
+     Se busca por nombre, no por puntaje: la tabla guarda sólo el mejor
+     de cada quien, así que un intento flojo no aparece pero tu posición
+     sigue existiendo. 0 = fuera del top. */
+  rankOf(entry){
+    const i=this.rows.findIndex(r=>r.name===entry.name);
+    return i<0?0:i+1;
+  }
+};
+
+const PROFILE={
+  data:LS.get('fl_profile',null),
+  get name(){ return this.data?this.data.name:null; },
+  set(name){
+    name=(name||'').trim().toUpperCase().slice(0,12) || 'REY ANÓNIMO';
+    this.data={ name, id:(this.data&&this.data.id)||('l_'+Math.random().toString(36).slice(2,10)) };
+    LS.set('fl_profile',this.data);
+    return this.data;
+  }
+};
+
+/* — captura de nombre (overlay HTML: saca el teclado en móvil) — */
+let uiOpen=false;
+const loginEl=document.getElementById('login');
+const nickEl=document.getElementById('nick');
+function openName(){
+  uiOpen=true; loginEl.classList.add('on');
+  nickEl.value=PROFILE.name&&PROFILE.name!=='REY ANÓNIMO'?PROFILE.name:'';
+  setTimeout(()=>nickEl.focus(),50);
+}
+function closeName(){
+  PROFILE.set(nickEl.value);
+  loginEl.classList.remove('on'); uiOpen=false;
+  BOARD.refresh();
+}
+document.getElementById('go').addEventListener('click',closeName);
+nickEl.addEventListener('keydown',e=>{
+  e.stopPropagation();                                  // que no lo capture el juego
+  if(e.key==='Enter') closeName();
+});
+
 /* ── input ────────────────────────────────────────────────────── */
 /* el audio sólo puede arrancar tras un gesto del usuario */
 function audioGo(){
@@ -108,7 +221,15 @@ function audioGo(){
   MUS.start();
 }
 function press(k){
-  if(GS.state==='menu'||GS.state==='over'||GS.state==='win'){ audioGo(); startGame(); return; }
+  if(uiOpen) return;                                   // se está escribiendo el nombre
+  if(GS.state==='top'){ GS.state='menu'; return; }      // salir de la tabla
+  if(GS.state==='menu'||GS.state==='over'||GS.state==='win'){
+    if(k==='top'){ GS.state='top'; BOARD.refresh(); return; }
+    if(k==='name'){ openName(); return; }
+    audioGo();
+    if(!PROFILE.name){ openName(); return; }            // primera vez: pide nombre
+    startGame(); return;
+  }
   if(GS.state==='clear'){ nextStage(); return; }
   if(k==='left')  player.move(-1);
   if(k==='right') player.move(1);
@@ -117,7 +238,10 @@ function press(k){
   if(k==='act')   unleash();
 }
 addEventListener('keydown', e=>{
+  if(uiOpen) return;
   const k=e.key.toLowerCase();
+  if(k==='t'){ press('top');  e.preventDefault(); return; }
+  if(k==='c'){ press('name'); e.preventDefault(); return; }
   if(k==='arrowleft'||k==='a'){ press('left'); e.preventDefault(); }
   else if(k==='arrowright'||k==='d'){ press('right'); e.preventDefault(); }
   else if(k==='arrowup'||k==='w'){ press('up'); e.preventDefault(); }
@@ -138,14 +262,18 @@ cv.addEventListener('touchend',e=>{
   if(!tStart) return;
   const t=e.changedTouches[0], dx=t.clientX-tStart.x, dy=t.clientY-tStart.y;
   const ax=Math.abs(dx), ay=Math.abs(dy);
+  const btn=(ax<26&&ay<26)?hitMenu(t.clientX,t.clientY):null;
+  if(btn){ press(btn); tStart=null; e.preventDefault(); return; }
   if(ax<26&&ay<26) press(GS.charge>=CHARGE_MAX&&GS.state==='play'?'act':'up');
   else if(ax>ay)   press(dx>0?'right':'left');
   else             press(dy>0?'down':'up');
   tStart=null; e.preventDefault();
 },{passive:false});
 cv.addEventListener('mousedown',()=>audioGo());
-cv.addEventListener('click',()=>{
+cv.addEventListener('click',e=>{
   if(performance.now()-lastTouch<600) return;
+  const btn=hitMenu(e.clientX,e.clientY);
+  if(btn){ press(btn); return; }
   if(GS.state!=='play') press('act');
 });
 
@@ -196,7 +324,8 @@ const GS={
   charge:0, power:null, powerT:0, shield:false, mult:1,
   speed:14, targetSpeed:14, slowT:0, invT:0,
   t:0, best:+(localStorage.getItem('fl_best')||0),
-  toast:null, toastT:0, flash:0, tutorial:1
+  toast:null, toastT:0, flash:0, tutorial:1,
+  maxBpm:0, rank:0, isBest:false
 };
 const POWERS={
   turbo :{name:'TURBO XL',  dur:7,  color:'#FF6B2C', tip:'Arrasas con todo'},
@@ -337,7 +466,7 @@ function damage(e){
 function startGame(){
   Object.assign(GS,{state:'play',paused:false,stage:0,dist:0,stageStart:0,score:0,cans:0,
     lives:3,charge:0,power:null,shield:false,mult:1,speed:13.5,targetSpeed:13.5,
-    invT:0,slowT:0,tutorial:1});
+    invT:0,slowT:0,tutorial:1,maxBpm:0,rank:0,isBest:false});
   powerIdx=0; ents=[]; parts=[]; genZ=0;
   player.reset(); cam.z=-CAM_BACK; cam.x=0;
   generate(); toast('ETAPA 1',THEMES[0].name,'#FFD84E');
@@ -354,8 +483,24 @@ function stageClear(){
   GS.state='clear'; SFX.stage(); GS.score+=25000*(GS.stage+1);
   for(let i=0;i<70;i++) addPart(rnd(-2,2),rnd(2,6),player.z+rnd(4,18),rnd(-3,3),rnd(2,8),rnd(.8,1.6),pick(CAMO),rnd(.05,.12));
 }
-function gameOver(){ GS.state='over'; SFX.over(); saveBest(); }
-function winGame(){ GS.state='win'; GS.score+=100000; SFX.win(); saveBest();
+/* guarda el intento y calcula en qué lugar quedó */
+function submitRun(win){
+  const entry={
+    name: PROFILE.name||'REY ANÓNIMO',
+    score: Math.floor(GS.score),
+    cans: GS.cans,
+    dist: Math.floor(GS.dist),
+    stage: GS.stage+1,
+    maxBpm: Math.round(GS.maxBpm),
+    win: !!win,
+    date: Date.now()
+  };
+  GS.isBest = entry.score>GS.best;
+  BOARD.submit(entry).then(()=>{ GS.rank=BOARD.rankOf(entry); });
+}
+/* ojo con el orden: submitRun compara contra GS.best, así que va antes de saveBest */
+function gameOver(){ GS.state='over'; SFX.over(); submitRun(false); saveBest(); }
+function winGame(){ GS.state='win'; GS.score+=100000; SFX.win(); submitRun(true); saveBest();
   for(let i=0;i<110;i++) addPart(rnd(-3,3),rnd(2,7),player.z+rnd(3,22),rnd(-4,4),rnd(2,10),rnd(1,2),pick(CAMO),rnd(.05,.14)); }
 function saveBest(){ if(GS.score>GS.best){ GS.best=Math.floor(GS.score); try{localStorage.setItem('fl_best',GS.best);}catch(e){} } }
 
@@ -369,7 +514,7 @@ function update(dt){
   parts=parts.filter(p=>p.life>0);
 
   if(GS.state!=='play'){
-    if(GS.state==='menu'){                     // modo atracción
+    if(GS.state==='menu'||GS.state==='top'){    // modo atracción de fondo
       GS.speed=12; player.update(dt); buddy.update(dt); GS.dist=player.z;
       cam.z=player.z-CAM_BACK; cam.x=player.x*.28; cam.y=CAM_Y+player.y*.14;
       if(Math.random()<dt*.8) player.move(pick([-1,1]));
@@ -396,6 +541,7 @@ function update(dt){
   player.update(dt); buddy.update(dt);
   GS.dist+=GS.speed*dt;
   GS.score+=GS.speed*dt*22*GS.mult;
+  if(MUS.bpm>GS.maxBpm) GS.maxBpm=MUS.bpm;      // el BPM más alto que alcanzaste
   if(GS.tutorial>0) GS.tutorial-=dt*.13;
 
   cam.z=player.z-CAM_BACK;
@@ -1023,6 +1169,26 @@ function drawHUD(){
 }
 
 /* ── pantallas ────────────────────────────────────────────────── */
+/* botones del menú: los usan tanto el dibujo como la detección de toque */
+const MENU_BTN={
+  top :{x:56, y:934,w:200,h:40,label:'TOP LOKOS',  c:'#FFD84E',act:'top'},
+  name:{x:284,y:934,w:200,h:40,label:'CAMBIAR NOMBRE',c:'#00E0C7',act:'name'}
+};
+/* coordenadas de pantalla → coordenadas del canvas */
+function canvasXY(cx,cy){
+  const r=cv.getBoundingClientRect();
+  return { x:(cx-r.left)*(W/r.width), y:(cy-r.top)*(H/r.height) };
+}
+function hitMenu(cx,cy){
+  if(GS.state!=='menu') return null;
+  const p=canvasXY(cx,cy);
+  for(const k in MENU_BTN){
+    const b=MENU_BTN[k];
+    if(p.x>=b.x&&p.x<=b.x+b.w&&p.y>=b.y&&p.y<=b.y+b.h) return b.act;
+  }
+  return null;
+}
+
 function panel(y,h){
   ctx.fillStyle='rgba(12,7,20,.80)'; rr(ctx,38,y,W-76,h,26); ctx.fill();
   ctx.strokeStyle='#FFD84E'; ctx.lineWidth=3; rr(ctx,38,y,W-76,h,26); ctx.stroke();
@@ -1075,16 +1241,102 @@ function drawMenu(){
   ctx.fillText('móvil: desliza para moverte, toca para el powerup',W/2,714);
   ctx.fillStyle='#00E0C7'; ctx.font='900 16px "Arial Black",sans-serif';
   ctx.fillText('3 etapas · llega a la META para ganar',W/2,752);
-  blink('PULSA CUALQUIER TECLA / TOCA',862,25,'#FFD84E');
-  if(GS.best>0){ ctx.font='900 17px "Arial Black",sans-serif'; ctx.fillStyle='#fff';
-    ctx.fillText('Récord: '+fmt(GS.best)+' Pts Loko',W/2,906); }
+  blink('PULSA CUALQUIER TECLA / TOCA',848,25,'#FFD84E');
+  // identidad del jugador
+  if(PROFILE.name){
+    ctx.font='900 16px "Arial Black",sans-serif'; ctx.fillStyle='#00E0C7';
+    ctx.fillText('Corres como '+PROFILE.name,W/2,888);
+    if(GS.best>0){ ctx.font='900 14px "Arial Black",sans-serif'; ctx.fillStyle='#fff';
+      ctx.fillText('Tu récord: '+fmt(GS.best)+' Pts Loko',W/2,910); }
+  } else {
+    ctx.font='900 15px "Arial Black",sans-serif'; ctx.fillStyle='#8d84a0';
+    ctx.fillText('Te pedimos tu nombre para guardar tu registro',W/2,900);
+  }
+  // botones (también funcionan con toque)
+  for(const b of [MENU_BTN.top,MENU_BTN.name]){
+    ctx.fillStyle='rgba(12,7,20,.72)'; rr(ctx,b.x,b.y,b.w,b.h,b.h/2); ctx.fill();
+    ctx.strokeStyle=b.c; ctx.lineWidth=2; rr(ctx,b.x,b.y,b.w,b.h,b.h/2); ctx.stroke();
+    ctx.fillStyle=b.c; ctx.font='900 14px "Arial Black",sans-serif'; ctx.textAlign='center';
+    ctx.fillText(b.label,b.x+b.w/2,b.y+b.h/2+5);
+  }
   ctx.font='900 12px "Arial Black",sans-serif'; ctx.fillStyle='rgba(255,255,255,.55)';
   ctx.fillText('música '+MUSIC_VERSION+' · pulsa V para probar la otra versión',W/2,H-62);
   ctx.fillText('Ficción de marca · +18 · Bebe con responsabilidad',W/2,H-38);
 }
+/* pie de las pantallas de resultado: quién eres y en qué lugar quedaste */
+function resultFooter(y){
+  ctx.textAlign='center';
+  ctx.font='900 15px "Arial Black",sans-serif';
+  ctx.fillStyle='#8d84a0';
+  ctx.fillText(PROFILE.name||'REY ANÓNIMO',W/2,y);
+  if(GS.isBest){
+    ctx.fillStyle='#00E0C7'; ctx.font='900 18px "Arial Black",sans-serif';
+    ctx.fillText('¡TU NUEVO RÉCORD!',W/2,y+23);
+  } else {
+    ctx.fillStyle='#cfc9d8'; ctx.font='900 14px "Arial Black",sans-serif';
+    ctx.fillText('Tu récord sigue en '+fmt(GS.best),W/2,y+21);
+  }
+  if(GS.rank){
+    ctx.fillStyle=GS.rank<=3?'#FFD34E':'#cfc9d8';
+    ctx.font='900 16px "Arial Black",sans-serif';
+    ctx.fillText('Vas en el lugar #'+GS.rank+' de los TOP LOKOS',W/2,y+45);
+  }
+}
+
+/* coronita: marca a quien completó las 3 etapas */
+function miniCrown(x,y,r){
+  ctx.fillStyle='#FFD34E';
+  ctx.beginPath();
+  ctx.moveTo(x-r,y+r*.5); ctx.lineTo(x-r,y-r*.5); ctx.lineTo(x-r*.4,y+r*.05);
+  ctx.lineTo(x,y-r*.75);  ctx.lineTo(x+r*.4,y+r*.05); ctx.lineTo(x+r,y-r*.5);
+  ctx.lineTo(x+r,y+r*.5); ctx.closePath(); ctx.fill();
+}
+
+/* — tabla de TOP LOKOS — */
+function drawTop(){
+  ctx.fillStyle='rgba(8,4,12,.72)'; ctx.fillRect(0,0,W,H);
+  ctx.textAlign='center';
+  ctx.font='900 44px "Arial Black",sans-serif'; ctx.fillStyle='#FFD84E';
+  ctx.strokeStyle='#111'; ctx.lineWidth=9;
+  ctx.strokeText('TOP LOKOS',W/2,132); ctx.fillText('TOP LOKOS',W/2,132);
+  ctx.font='900 13px "Arial Black",sans-serif'; ctx.fillStyle='#bdb4cc';
+  ctx.fillText(BACKEND.name==='local'?'registros de este dispositivo':'tabla global',W/2,158);
+
+  const rows=BOARD.rows.slice(0,10);
+  panel(184, Math.max(150, rows.length*54+46));
+  if(BOARD.loading||!rows.length){
+    ctx.font='900 18px "Arial Black",sans-serif'; ctx.fillStyle='#8d84a0';
+    ctx.fillText(BOARD.loading?'cargando…':'Todavía nadie corre. Sé el primero.',W/2,300);
+  }
+  rows.forEach((r,i)=>{
+    const y=228+i*54, mine=r.name===PROFILE.name;
+    if(mine){ ctx.fillStyle='rgba(0,224,199,.13)'; rr(ctx,52,y-30,W-104,46,10); ctx.fill(); }
+    // posición
+    const medal=['#FFD34E','#D8D8E0','#C98A44'][i]||null;
+    ctx.textAlign='left';
+    ctx.font='900 20px "Arial Black",sans-serif';
+    ctx.fillStyle=medal||'#7d7490';
+    ctx.fillText((i+1)+'.',66,y);
+    // nombre (+ corona si completó el juego)
+    const nm=r.name.slice(0,12);
+    ctx.fillStyle=mine?'#00E0C7':'#fff';
+    ctx.font='900 19px "Arial Black",sans-serif';
+    ctx.fillText(nm,104,y);
+    if(r.win) miniCrown(114+ctx.measureText(nm).width, y-6, 9);
+    // puntos y bpm
+    ctx.textAlign='right';
+    ctx.font='900 19px "Arial Black",sans-serif'; ctx.fillStyle='#fff';
+    ctx.fillText(fmt(r.score),W-66,y);
+    ctx.font='900 11px "Arial Black",sans-serif'; ctx.fillStyle='#8d84a0';
+    ctx.fillText((r.maxBpm||0)+' BPM máx · et.'+(r.stage||1),W-66,y+15);
+  });
+  ctx.textAlign='center';
+  blink('PULSA PARA VOLVER',H-90,22,'#FFD84E');
+}
+
 function drawOver(){
   ctx.fillStyle='rgba(8,4,12,.48)'; ctx.fillRect(0,0,W,H);
-  panel(340,410); ctx.textAlign='center';
+  panel(340,440); ctx.textAlign='center';
   ctx.font='900 58px "Arial Black",sans-serif'; ctx.fillStyle='#FF4FA3';
   ctx.strokeStyle='#111'; ctx.lineWidth=10;
   ctx.strokeText('SE ACABÓ',W/2,428); ctx.fillText('SE ACABÓ',W/2,428);
@@ -1095,9 +1347,9 @@ function drawOver(){
   ctx.font='900 44px "Arial Black",sans-serif'; ctx.fillStyle='#fff';
   ctx.fillText(fmt(GS.score),W/2,596);
   ctx.font='900 17px "Arial Black",sans-serif'; ctx.fillStyle='#cfc9d8';
-  ctx.fillText('Latas: '+GS.cans+'   ·   Distancia: '+Math.floor(GS.dist)+' m',W/2,638);
-  ctx.fillText('Récord: '+fmt(GS.best),W/2,666);
-  blink('PULSA PARA REINTENTAR',716,23,'#FFD84E');
+  ctx.fillText('Latas: '+GS.cans+'  ·  '+Math.floor(GS.dist)+' m  ·  '+Math.round(GS.maxBpm)+' BPM máx',W/2,638);
+  resultFooter(666);
+  blink('PULSA PARA REINTENTAR · T para la tabla',752,19,'#FFD84E');
 }
 function drawClear(){
   ctx.fillStyle='rgba(8,4,12,.36)'; ctx.fillRect(0,0,W,H);
@@ -1116,7 +1368,7 @@ function drawClear(){
 }
 function drawWin(){
   ctx.fillStyle='rgba(8,4,12,.40)'; ctx.fillRect(0,0,W,H);
-  panel(300,460); ctx.textAlign='center';
+  panel(300,505); ctx.textAlign='center';
   ctx.font='900 62px "Arial Black",sans-serif'; ctx.fillStyle='#FFD84E';
   ctx.strokeStyle='#111'; ctx.lineWidth=11;
   ctx.strokeText('¡GANASTE!',W/2,388); ctx.fillText('¡GANASTE!',W/2,388);
@@ -1128,8 +1380,9 @@ function drawWin(){
   ctx.font='900 46px "Arial Black",sans-serif'; ctx.fillStyle='#fff';
   ctx.fillText(fmt(GS.score),W/2,650);
   ctx.font='900 17px "Arial Black",sans-serif'; ctx.fillStyle='#cfc9d8';
-  ctx.fillText('Latas: '+GS.cans+'  ·  Distancia: '+Math.floor(GS.dist)+' m',W/2,690);
-  blink('PULSA PARA JUGAR DE NUEVO',736,21,'#00E0C7');
+  ctx.fillText('Latas: '+GS.cans+'  ·  '+Math.floor(GS.dist)+' m  ·  '+Math.round(GS.maxBpm)+' BPM máx',W/2,690);
+  resultFooter(714);
+  blink('PULSA PARA JUGAR DE NUEVO · T para la tabla',790,18,'#00E0C7');
 }
 
 /* ── loop ─────────────────────────────────────────────────────── */
@@ -1151,6 +1404,7 @@ function frame(now){
   if(GS.state==='over') drawOver();
   if(GS.state==='clear') drawClear();
   if(GS.state==='win')  drawWin();
+  if(GS.state==='top')  drawTop();
   if(GS.paused&&GS.state==='play'){
     ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(0,0,W,H);
     ctx.textAlign='center'; ctx.fillStyle='#fff'; ctx.font='900 48px "Arial Black",sans-serif';
