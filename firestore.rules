@@ -1,0 +1,57 @@
+rules_version = '2';
+
+/* ═══════════════════════════════════════════════════════════════
+   Reglas de la tabla de TOP LOKOS.
+
+   Esto es validación DEL LADO DEL SERVIDOR: se aplica aunque el
+   jugador modifique el juego en su navegador. Cubre:
+     · sólo puedes escribir TU propio documento, ya autenticado
+     · sólo se sobrescribe si el puntaje nuevo es mayor
+     · los números tienen que caer en rangos posibles
+     · el puntaje tiene que ser coherente con distancia y latas
+
+   Lo que esto NO evita: que alguien llame al SDK con números
+   falsos pero plausibles. Para un concurso con premio hace falta
+   validación por re-simulación en servidor, o una final
+   supervisada. Está explicado en el README.
+   ═══════════════════════════════════════════════════════════════ */
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /scores/{uid} {
+      // la tabla es pública: cualquiera puede verla
+      allow read: if true;
+
+      allow create: if firmado(uid) && valido();
+      // sólo mejora tu marca, nunca la empeora ni la falsea hacia atrás
+      allow update: if firmado(uid) && valido()
+                    && request.resource.data.score > resource.data.score;
+      allow delete: if false;
+
+      function firmado(uid) {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      function valido() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['name','score','cans','dist','stage','maxBpm','win','photo','ts'])
+          && d.name   is string && d.name.size() > 0 && d.name.size() <= 12
+          && d.photo  is string && d.photo.size() <= 300
+          && d.win    is bool
+          && d.score  is int && d.score  >= 0  && d.score  <= 3000000
+          && d.dist   is int && d.dist   >= 0  && d.dist   <= 2800
+          && d.cans   is int && d.cans   >= 0  && d.cans   <= 700
+          && d.stage  is int && d.stage  >= 1  && d.stage  <= 3
+          && d.maxBpm is int && d.maxBpm >= 60 && d.maxBpm <= 190
+          // coherencia: el puntaje no puede exceder lo que dan esa
+          // distancia y esas latas, con margen para bonos y x2
+          && d.score <= d.dist * 60 + d.cans * 2500 + 300000
+          // no caben más latas que las que alcanzan a aparecer
+          && d.cans * 2 <= d.dist + 40
+          // ganar exige haber llegado a la etapa 3
+          && (!d.win || d.stage == 3)
+          && d.ts == request.time;
+      }
+    }
+  }
+}

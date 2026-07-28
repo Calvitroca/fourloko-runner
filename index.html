@@ -33,6 +33,15 @@
   #login button:active{transform:translateY(1px)}
   #login .note{margin-top:14px;font-size:11px;color:#8d84a0;
     font-family:system-ui,sans-serif;font-weight:600}
+  /* el bloque de Google sólo aparece si el backend en línea está activo */
+  #login .gbtn,#login .or{display:none}
+  #login.google .gbtn,#login.google .or{display:block}
+  #login .gbtn{background:#fff;color:#3c4043;margin-top:0;margin-bottom:4px;
+    font-size:17px;border:2px solid #dadce0}
+  #login .or{margin:12px 0 10px;font-size:12px;color:#8d84a0;
+    font-family:system-ui,sans-serif;font-weight:700;letter-spacing:.4px}
+  #login .err{margin-top:10px;font-size:12px;color:#FF6B8A;min-height:14px;
+    font-family:system-ui,sans-serif;font-weight:700}
 </style>
 </head>
 <body>
@@ -41,10 +50,13 @@
 <div id="login"><div class="card">
   <h1>¿CÓMO TE LLAMAS, REY?</h1>
   <div class="sub">Con tu nombre guardamos tu registro<br>y entras a la tabla de TOP LOKOS.</div>
+  <button id="google" class="gbtn">Entrar con Google</button>
+  <div id="odiv" class="or">o juega sin cuenta</div>
   <input id="nick" maxlength="12" placeholder="TU NOMBRE" autocomplete="off"
          autocapitalize="characters" spellcheck="false">
   <button id="go">ENTRAR</button>
-  <div class="note">Por ahora tu registro se guarda en este dispositivo.</div>
+  <div id="lerr" class="err"></div>
+  <div class="note" id="lnote">Por ahora tu registro se guarda en este dispositivo.</div>
 </div></div>
 
 <!-- ══ MÚSICA ══════════════════════════════════════════════════════
@@ -56,6 +68,8 @@
      Para comparar sin tocar código: pulsa la tecla  V  dentro del juego
      (queda guardada tu elección), o abre el juego con  ?music=v1.
      ═════════════════════════════════════════════════════════════ -->
+<script src="firebase-config.js"></script>
+
 <script>
   var MUSIC_DEFAULT = 'v2';                 // ← cámbialo a 'v1' para volver atrás
   // orden: lo que elegiste con la tecla V  →  ?music=vN  →  MUSIC_DEFAULT
@@ -159,6 +173,10 @@ const BACKEND_LOCAL={
   }
 };
 let BACKEND=BACKEND_LOCAL;
+/* el adaptador en línea es un módulo ES y vive en otro ámbito: como
+   `let` no crea propiedad en window, necesita este setter para cambiarlo */
+function setBackend(b){ BACKEND=b||BACKEND_LOCAL; }
+window.setBackend=setBackend;
 
 const BOARD={
   rows:[], loading:false, error:null,
@@ -212,6 +230,17 @@ nickEl.addEventListener('keydown',e=>{
   e.stopPropagation();                                  // que no lo capture el juego
   if(e.key==='Enter') closeName();
 });
+
+/* — ganchos que usa el backend en línea (backend-firebase.js) — */
+function activarBotonGoogle(){
+  loginEl.classList.add('google');
+  document.getElementById('lnote').textContent='Con Google tu registro te sigue en cualquier dispositivo.';
+  document.getElementById('google').addEventListener('click',()=>{
+    mostrarErrorLogin(''); window.GOOGLE_AUTH.entrar();
+  });
+}
+function cerrarLogin(){ loginEl.classList.remove('on'); uiOpen=false; }
+function mostrarErrorLogin(msg){ document.getElementById('lerr').textContent=msg||''; }
 
 /* ── input ────────────────────────────────────────────────────── */
 /* el audio sólo puede arrancar tras un gesto del usuario */
@@ -1413,7 +1442,18 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 startGame(); GS.state='menu';
+BOARD.refresh();
 requestAnimationFrame(frame);
+
+/* Backend en línea: es un módulo ES, así que sólo se intenta cargar
+   cuando el juego está servido por http/https. Con doble clic
+   (file://) se queda con la tabla local y todo sigue funcionando. */
+if(location.protocol!=='file:'){
+  const s=document.createElement('script');
+  s.type='module'; s.src='backend-firebase.js';
+  s.onerror=()=>console.info('[four Loko] sin backend en línea: tabla local.');
+  document.body.appendChild(s);
+}
 </script>
 </body>
 </html>

@@ -11,6 +11,9 @@ cualquier hosting. Son tres archivos:
 - `index.html` — el juego entero
 - `music-v2.js` — la banda sonora actual
 - `music-v1.js` — la banda sonora anterior, como respaldo
+- `firebase-config.js` · `backend-firebase.js` · `firestore.rules` — ranking global
+  opcional (ver [SETUP-FIREBASE.md](SETUP-FIREBASE.md)); sin configurar, el juego usa la
+  tabla local y funciona igual
 
 | Tecla | |
 |---|---|
@@ -59,27 +62,46 @@ si completaste el juego (sale una coronita) y el **BPM máximo** que alcanzaste.
 La tabla muestra **el mejor intento de cada jugador**, no todos los intentos, y resalta el
 tuyo. Tu nombre se cambia con la tecla `C` o el botón del menú.
 
-### Ahora mismo es local
+### Dos modos: local y global
 
-Los registros viven en el `localStorage` del navegador: **cada dispositivo tiene su propia
-tabla**. Sirve para jugar tú, para un stand o un evento en una sola máquina, pero todavía
-no es un ranking compartido entre gente.
+| | Tabla local | Tabla global |
+|---|---|---|
+| Dónde vive | `localStorage` del navegador | Firestore |
+| Identidad | El nombre que escribes | Tu cuenta de Google |
+| Alcance | Sólo ese dispositivo | Todos los jugadores |
+| Setup | Ninguno | `SETUP-FIREBASE.md` (~10 min) |
+| Doble clic (`file://`) | Funciona | No — necesita estar hospedado |
 
-El código ya está listo para eso. Todo el acceso a datos pasa por un adaptador:
+**Hoy está en local**, porque la parte global necesita que alguien cree el proyecto de
+Firebase con su cuenta. El código ya está escrito y esperando: en cuanto pegues tu config
+en `firebase-config.js` y publiques el juego, el juego detecta la config, muestra el botón
+**Entrar con Google** y cambia solo a la tabla global. Si no hay config, se queda en local
+sin romperse.
+
+El acceso a datos pasa por un adaptador, así que las dos versiones son intercambiables:
 
 ```js
-const BACKEND_LOCAL = {
-  name: 'local',
-  async top(n)      { /* … */ },
-  async add(entry)  { /* … */ }
-};
+const BACKEND_LOCAL = { name:'local', async top(n){…}, async add(entry){…} };
 let BACKEND = BACKEND_LOCAL;
+function setBackend(b){ BACKEND = b || BACKEND_LOCAL; }
 ```
 
-Los métodos ya son asíncronos y el resto del juego sólo habla con `BOARD.submit()` y
-`BOARD.refresh()`. Para volverlo global se escribe otro objeto con esos mismos dos métodos
-(Firebase, Supabase, lo que sea) y se cambia esa última línea — sin tocar pantallas ni
-lógica de juego.
+El resto del juego sólo habla con `BOARD.submit()` y `BOARD.refresh()`. `backend-firebase.js`
+implementa esos mismos dos métodos contra Firestore y llama a `setBackend()`.
+
+> `setBackend()` existe porque `backend-firebase.js` es un módulo ES: vive en otro ámbito y
+> `let BACKEND` no crea propiedad en `window`, así que no puede reasignarlo directamente.
+
+### Trampas
+
+`firestore.rules` valida **del lado del servidor**: que el puntaje sea coherente con la
+distancia y las latas, que no haya más latas de las que alcanzan a aparecer, que sólo
+puedas mejorar tu propia marca, y que ganar exija haber llegado a la etapa 3. Eso frena al
+que abre la consola y escribe un número absurdo.
+
+**No frena** a quien mande números falsos pero plausibles: el puntaje se calcula en la
+máquina del jugador, y eso no tiene arreglo desde el navegador. Si hay premio de por medio,
+las opciones honestas están al final de `SETUP-FIREBASE.md`.
 
 ## Música adaptativa
 
