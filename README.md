@@ -37,6 +37,42 @@ ciclo. También hay powerups flotantes en la pista (círculo con rayo) que se ac
 | ESCUDO REY | 12 s | Absorbe un golpe |
 | DOBLE PTS | 11 s | x2 en todos los puntos |
 
+## Música adaptativa
+
+No hay ningún archivo de audio. La banda sonora es un **secuenciador propio sobre
+WebAudio** (`MUS` + las voces `vKick` / `vSnare` / `vHat` / `vBass` / `vLead` / `vPad`),
+así que el tempo es una variable y puede moverse en vivo — cosa que un MP3 no puede hacer
+sin desafinarse.
+
+**El BPM sigue a tu velocidad.** `MUS.tempo()` recalcula el objetivo cada frame y el BPM
+real lo persigue con suavizado, así que acelera de forma continua en vez de dar saltos:
+
+```
+bpm = 88 + etapa*6 + (velocidad-13.5)*2.6   → ×1.16 en TURBO, ×1.05 en DOBLE PTS
+```
+
+En la práctica: ~90 BPM al arrancar la etapa 1, ~107 a tope de velocidad normal, y al
+activar TURBO sube sola hasta **~142 BPM** (el turbo acelera al Rey, y el tempo lo sigue).
+La etapa 3 arranca 12 BPM más arriba. El HUD muestra el BPM en vivo bajo el nombre de la
+etapa, así que se ve subir.
+
+**Cada powerup reescribe el groove** (mismo tempo, distinto arreglo):
+
+| Powerup | Qué le hace a la música |
+|---|---|
+| TURBO XL | Hats en semicorcheas, bombo extra, bajo en octavas, arpegio una octava arriba, +16% BPM |
+| IMÁN LOKO | El arpegio cambia a campanitas de triángulo, más suave y brillante |
+| ESCUDO REY | Acorde sostenido con quinta y octava — aire de fanfarria |
+| DOBLE PTS | Arpegio en semicorcheas + pandero brillante en contratiempo, +5% BPM |
+
+Además cada etapa tiene su propia armonía en `MUSIC`: raíz, progresión de 4 acordes y
+escala (trópico en mayor, noche en menor, fiesta en frigio). Al soltar un powerup suena un
+barrido ascendente (`MUS.riser()`). En el menú y entre etapas la música baja sola a ~76 BPM.
+
+Para ajustarla: `MUS.tempo()` para la curva de BPM, `MUS.bar()` para los patrones de cada
+instrumento, `MUSIC` para la armonía, y `this.master.gain` para el volumen general.
+`M` silencia todo.
+
 ## Estructura del juego
 
 3 etapas con tema y paleta propios, cada una termina en un arco de **META**:
@@ -63,6 +99,9 @@ Todo está agrupado arriba del `<script>`:
 | Salto | `GRAV`, `JUMP_V` |
 | Tamaños del mundo | `LANE_HW`, `ROAD_HW`, `REY_H/W`, `OB`, `CAN_H` |
 | Cámara | `CAM_DEPTH`, `CAM_Y`, `CAM_BACK`, `HORIZON` |
+| Curva de BPM | `MUS.tempo()` |
+| Patrones de instrumentos | `MUS.bar()` |
+| Armonía por etapa | `MUSIC` |
 | Diseño de niveles | `PATTERNS` (cada entrada devuelve obstáculos + latas a partir de un `z`) |
 | Ritmo entre patrones | `generate()` — el `genZ += rnd(21,30)` |
 
